@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home routers and the kids' devices are only reachable over plain HTTP on the local network.
+     Requests to child devices are encrypted by the app itself (see SecureChannel). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
