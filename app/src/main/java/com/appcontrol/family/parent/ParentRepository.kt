@@ -2,7 +2,7 @@ package com.appcontrol.family.parent
 
 import android.content.Context
 import android.net.Uri
-import android.os.Build
+import com.appcontrol.family.child.DeviceInfo
 import com.appcontrol.family.core.ActivityEvent
 import com.appcontrol.family.core.ActivityLog
 import com.appcontrol.family.core.AppJson
@@ -106,7 +106,7 @@ class ParentRepository private constructor(private val context: Context) {
     suspend fun pair(info: PairingInfo): Child = withContext(Dispatchers.IO) {
         val hello = ChildClient.hello(info.host, info.port)
         val key = SecureChannel.deriveKey(info.code, hello.deviceId)
-        val request = RpcRequest(RpcOp.PAIR, parentName = "${Build.MANUFACTURER} ${Build.MODEL}")
+        val request = RpcRequest(RpcOp.PAIR, parentName = DeviceInfo.modelName)
         val response = ChildClient.call(info.host, info.port, hello.deviceId, SecureChannel(key), request)
         val child = Child(
             hello.deviceId, hello.name, info.host, info.port, SecretBox.seal(key),

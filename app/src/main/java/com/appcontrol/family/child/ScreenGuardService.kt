@@ -30,6 +30,7 @@ class ScreenGuardService : AccessibilityService() {
         store = ChildStore.get(this)
         info = DeviceInfo(this)
         Enforcer.screenGuard = this
+        GuardService.ensureRunning(this)
         recheck()
     }
 
@@ -41,7 +42,11 @@ class ScreenGuardService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
-    fun goHome() { performGlobalAction(GLOBAL_ACTION_HOME) }
+    fun goHomeIfStillOpen(pkg: String) {
+        main.postDelayed({
+            if (rootInActiveWindow?.packageName?.toString() == pkg) performGlobalAction(GLOBAL_ACTION_HOME)
+        }, 1_500)
+    }
 
     /** Applies the current rules to whatever is open right now, for example when bedtime starts. */
     fun recheck() {
@@ -80,7 +85,7 @@ class ScreenGuardService : AccessibilityService() {
         }
         val label = info.label(pkg)
         Enforcer.logBlocked(this, EventType.APP, label, reason)
-        block(reason, label)
+        block(pkg, reason, label)
         return true
     }
 
@@ -93,7 +98,7 @@ class ScreenGuardService : AccessibilityService() {
             val page = read(root)
             val channel = ChannelMatcher.blockedOnScreen(page.texts, rules) ?: return
             Enforcer.logBlocked(this, EventType.VIDEO, "Opened a blocked channel", channel)
-            block("This channel is blocked", channel)
+            block(pkg, "This channel is blocked", channel)
         } else if (isSettings(pkg) && store.setupDone && rules.protectSettings && !Enforcer.settingsAllowed) {
             val page = read(root)
             val label = getString(R.string.app_name)
@@ -102,17 +107,17 @@ class ScreenGuardService : AccessibilityService() {
                 (pkg != SETTINGS || page.ids.any { it in PROTECTED_IDS })
             if (aboutUs) {
                 ActivityLog.get(this).record(EventType.ALERT, "Tried to change AppControl's settings", "Stopped", true)
-                block("Ask your parent to change this", label)
+                block(pkg, "Ask your parent to change this", label)
             }
         }
     }
 
-    private fun block(reason: String, detail: String) {
+    private fun block(pkg: String, reason: String, detail: String) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastBlock < 700) return
         lastBlock = now
         VideoWatchService.pauseAll()
-        Enforcer.showBlock(this, reason, detail)
+        Enforcer.showBlock(this, pkg, reason, detail)
     }
 
     private class Page(val texts: Set<String>, val ids: Set<String>)

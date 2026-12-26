@@ -1,7 +1,6 @@
 package com.appcontrol.family.child
 
 import android.content.Context
-import android.os.Build
 import com.appcontrol.family.core.AppJson
 import com.appcontrol.family.core.Rules
 import com.appcontrol.family.core.SecretBox
@@ -22,7 +21,7 @@ class ChildStore private constructor(context: Context) {
         ?: SecureChannel.randomHex(8).also { prefs.edit().putString("deviceId", it).apply() }
 
     var name: String
-        get() = prefs.getString("name", null) ?: Build.MODEL
+        get() = prefs.getString("name", null) ?: DeviceInfo.modelName
         set(v) { prefs.edit().putString("name", v).apply() }
 
     /** Set once the parent finishes setup; settings protection starts only then. */

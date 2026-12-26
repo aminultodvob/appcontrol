@@ -31,6 +31,7 @@ import com.appcontrol.family.core.Role
 import com.appcontrol.family.core.RpcOp
 import com.appcontrol.family.core.RpcRequest
 import com.appcontrol.family.core.RpcResponse
+import com.appcontrol.family.core.Rules
 import com.appcontrol.family.core.Schedule
 import com.appcontrol.family.core.SiteFilter
 import com.appcontrol.family.core.UdpPacket
@@ -70,6 +71,8 @@ class GuardService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
+        running = true
+        startInForeground() // first, because Android allows only a few seconds for this
         store = ChildStore.get(this)
         info = DeviceInfo(this)
         log = ActivityLog.get(this)
@@ -79,11 +82,11 @@ class GuardService : VpnService() {
             prepareSocket = { protect(it) },
             onSite = ::logSite,
         )
-        startInForeground()
         server = RpcServer(store.deviceId, { store.name }, { store.channel }, ::handle)
         server.start()
         Enforcer.serverPort = server.port
         announce()
+        scope.launch { runCatching { store.channel } } // ready before the parent's first call
         scope.launch { store.rules.drop(1).collect { applyRules() } }
         scope.launch {
             var round = 0
@@ -106,6 +109,7 @@ class GuardService : VpnService() {
     }
 
     override fun onDestroy() {
+        running = false
         scope.cancel()
         server.stop()
         nsd?.let { runCatching { (getSystemService(NSD_SERVICE) as NsdManager).unregisterService(it) } }
@@ -121,6 +125,7 @@ class GuardService : VpnService() {
         // Wait for the first network before judging, then look again every half hour.
         if (round == 1 || round % 90 == 0) filter.familyServiceWorks()?.let { Enforcer.familyDnsWorks = it }
         applyRules()
+        if (info.videoWatchOn()) VideoWatchService.reconnectIfNeeded(this)
         checkProblems()
     }
 
@@ -133,8 +138,9 @@ class GuardService : VpnService() {
         val current = tunnel
         if (!info.vpnAllowed()) {
             closeTunnel()
-        } else if (current == null || current.cutOff != cutOff || !current.alive) {
-            val next = openTunnel(cutOff)
+        } else if (current == null || current.cutOff != cutOff || current.siteRules != rules.siteRules() || !current.alive) {
+            // Android caches lookups per network, so a new interface makes changed site rules count at once.
+            val next = openTunnel(cutOff, rules.siteRules())
             if (next != null) {
                 tunnel = next
                 current?.close()
@@ -187,7 +193,7 @@ class GuardService : VpnService() {
     }
 
     private fun status() = ChildStatus(
-        deviceId = store.deviceId, name = store.name, model = "${Build.MANUFACTURER} ${Build.MODEL}", isTv = info.isTv,
+        deviceId = store.deviceId, name = store.name, model = DeviceInfo.modelName, isTv = info.isTv,
         appVersion = BuildConfig.VERSION_NAME, time = System.currentTimeMillis(), problems = problems(),
         lock = Schedule.lockReason(store.rules.value, LocalDateTime.now(), Enforcer.screenMinutes),
         currentApp = Enforcer.currentApp, nowPlaying = Enforcer.nowPlaying, screenMinutesToday = Enforcer.screenMinutes,
@@ -196,7 +202,7 @@ class GuardService : VpnService() {
 
     // --- VPN ---
 
-    private fun openTunnel(cutOff: Boolean): Tunnel? {
+    private fun openTunnel(cutOff: Boolean, siteRules: Rules): Tunnel? {
         val builder = Builder().setSession(getString(R.string.app_name))
             .addAddress(VPN_ADDRESS, 30).addDnsServer(VPN_DNS).setMtu(VPN_MTU)
             // Our own lookups and the parent's connection must keep working while everything else is filtered.
@@ -209,11 +215,11 @@ class GuardService : VpnService() {
         }
         if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
         val fd = runCatching { builder.establish() }.getOrNull() ?: return null
-        return Tunnel(fd, cutOff).also { it.start() }
+        return Tunnel(fd, cutOff, siteRules).also { it.start() }
     }
 
     /** One VPN interface and the thread that reads it. */
-    private inner class Tunnel(private val fd: ParcelFileDescriptor, val cutOff: Boolean) {
+    private inner class Tunnel(private val fd: ParcelFileDescriptor, val cutOff: Boolean, val siteRules: Rules) {
         private val pool = ThreadPoolExecutor(
             2, 24, 20, TimeUnit.SECONDS, ArrayBlockingQueue(128), ThreadPoolExecutor.DiscardOldestPolicy(),
         ).apply { allowCoreThreadTimeOut(true) }
@@ -317,14 +323,30 @@ class GuardService : VpnService() {
         private const val VPN_MTU = 4096
 
         fun start(context: Context) {
-            context.startForegroundService(Intent(context, GuardService::class.java))
+            val intent = Intent(context, GuardService::class.java)
+            // While the app is open a plain start works and has no time limit, which matters on slow TVs.
+            try {
+                context.startService(intent)
+            } catch (_: IllegalStateException) {
+                context.startForegroundService(intent)
+            }
         }
+
+        /**
+         * Called whenever Android wakes any part of the app by itself. It may refuse a start from the
+         * background, in which case the next wake-up tries again.
+         */
+        fun ensureRunning(context: Context) {
+            if (!running && AppPrefs(context).role == Role.CHILD) runCatching { start(context) }
+        }
+
+        @Volatile private var running = false
     }
 }
 
 /** Brings protection back after a restart or an app update. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (AppPrefs(context).role == Role.CHILD) runCatching { GuardService.start(context) }
+        GuardService.ensureRunning(context)
     }
 }

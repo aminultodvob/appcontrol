@@ -1,6 +1,7 @@
 package com.appcontrol.family.child
 
 import android.content.ComponentName
+import android.content.Context
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -26,6 +27,7 @@ class VideoWatchService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         instance = this
+        GuardService.ensureRunning(this)
         val m = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
         manager = m
         val me = ComponentName(this, VideoWatchService::class.java)
@@ -88,7 +90,7 @@ class VideoWatchService : NotificationListenerService() {
             Enforcer.nowPlaying = ""
             c.transportControls.pause()
             Enforcer.logBlocked(this, EventType.VIDEO, title, channel)
-            Enforcer.showBlock(this, "This channel is blocked", channel)
+            Enforcer.showBlock(this, c.packageName, "This channel is blocked", channel)
         } else {
             val now = if (channel.isBlank()) title else "$title · $channel"
             if (now != Enforcer.nowPlaying) {
@@ -99,7 +101,12 @@ class VideoWatchService : NotificationListenerService() {
     }
 
     companion object {
-        @Volatile private var instance: VideoWatchService? = null
+        @Volatile var instance: VideoWatchService? = null
+            private set
+
+        fun reconnectIfNeeded(context: Context) {
+            if (instance == null) runCatching { requestRebind(ComponentName(context, VideoWatchService::class.java)) }
+        }
 
         fun pauseAll() {
             instance?.run { main.post { watched.keys.forEach { it.transportControls.pause() } } }

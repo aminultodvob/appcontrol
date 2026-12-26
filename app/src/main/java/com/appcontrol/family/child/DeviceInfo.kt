@@ -72,8 +72,9 @@ class DeviceInfo(private val context: Context) {
 
     fun problems(filterRunning: Boolean): List<Protection> = buildList {
         if (!filterRunning) add(Protection.WEB_FILTER)
-        if (!screenGuardOn()) add(Protection.SCREEN_GUARD)
-        if (!videoWatchOn()) add(Protection.VIDEO_WATCH)
+        // Android sometimes lists a service as enabled although it stopped running it, so check both.
+        if (!screenGuardOn() || Enforcer.isDead(Enforcer.screenGuard)) add(Protection.SCREEN_GUARD)
+        if (!videoWatchOn() || Enforcer.isDead(VideoWatchService.instance)) add(Protection.VIDEO_WATCH)
         if (!usageAccessOn()) add(Protection.USAGE_ACCESS)
         if (privateDnsHost() != null) add(Protection.PRIVATE_DNS)
     }
@@ -131,13 +132,17 @@ class DeviceInfo(private val context: Context) {
                 16, 26 -> counter.screenOff(event.timeStamp)
             }
         }
-        val hidden = launchers() + context.packageName + "com.android.systemui"
-        return counter.result(now).filterKeys { it !in hidden }
+        // Only things a person can open count; setup wizards and home screens are not screen time.
+        val apps = installedApps().map { it.packageName }.toSet() - launchers()
+        return counter.result(now).filterKeys { it in apps }
             .map { (pkg, ms) -> AppUsage(pkg, label(pkg), (ms / 60_000).toInt()) }
             .filter { it.minutes > 0 }.sortedByDescending { it.minutes }
     }
 
     companion object {
+        val modelName: String =
+            if (Build.MODEL.startsWith(Build.MANUFACTURER, true)) Build.MODEL else "${Build.MANUFACTURER} ${Build.MODEL}"
+
         /** Networks with internet access, leaving out VPNs such as our own filter. */
         @Suppress("DEPRECATION")
         fun realNetworks(cm: ConnectivityManager) = cm.allNetworks.filter {

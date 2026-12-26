@@ -51,7 +51,14 @@ data class Rules(
     val bonusMinutes: Int = 0,
     val bonusDate: String = "",
     val protectSettings: Boolean = true,
-)
+) {
+    /** Only the parts that change how site names are answered. */
+    fun siteRules() = Rules(
+        adultFilter = adultFilter, safeSearch = safeSearch, youtubeRestricted = youtubeRestricted,
+        blockYoutube = blockYoutube, blockedSites = blockedSites, allowedSites = allowedSites,
+        blockedCategories = blockedCategories,
+    )
+}
 
 @Serializable
 enum class EventType { SITE, VIDEO, APP, ALERT }

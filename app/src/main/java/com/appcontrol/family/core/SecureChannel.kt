@@ -47,8 +47,12 @@ class SecureChannel(private val key: ByteArray) {
 
         fun cleanCode(input: String): String = input.uppercase().filter { it in ALPHABET }
 
+        /**
+         * The code carries about 60 random bits, so a modest number of rounds is plenty, and a slow TV
+         * still finishes quickly.
+         */
         fun deriveKey(code: String, deviceId: String): ByteArray {
-            val spec = PBEKeySpec(code.toCharArray(), "appcontrol:$deviceId".toByteArray(), 150_000, 256)
+            val spec = PBEKeySpec(code.toCharArray(), "appcontrol:$deviceId".toByteArray(), 20_000, 256)
             return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
         }
 

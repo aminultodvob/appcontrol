@@ -33,6 +33,11 @@ object Enforcer {
     @Volatile var serverPort = RpcServer.DEFAULT_PORT
     @Volatile var screenGuard: ScreenGuardService? = null
 
+    private val startedAt = SystemClock.elapsedRealtime()
+
+    /** Android needs a moment to connect its services after the app starts. */
+    fun isDead(service: Any?): Boolean = service == null && SystemClock.elapsedRealtime() - startedAt > 60_000
+
     @Volatile private var settingsOpenUntil = 0L
     private val lastLogged = HashMap<String, Long>()
 
@@ -50,14 +55,14 @@ object Enforcer {
         else -> null
     }
 
-    /** Covers the screen with the block page and leaves the app. */
-    fun showBlock(context: Context, reason: String, detail: String) {
-        // Going home first means the blocked app is really left, not just hidden behind the page.
-        screenGuard?.goHome()
+    /** Covers [pkg] with the block page. Leaving that page goes to the home screen, not back to the app. */
+    fun showBlock(context: Context, pkg: String, reason: String, detail: String) {
         val intent = Intent(context, BlockActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             .putExtra(BlockActivity.REASON, reason).putExtra(BlockActivity.DETAIL, detail)
         runCatching { context.startActivity(intent) }
+        // Some phones refuse to open a page over another app; going home still gets the child out of it.
+        screenGuard?.goHomeIfStillOpen(pkg)
     }
 
     /** Logs a blocked attempt at most once every few seconds, because Android reports the same screen repeatedly. */

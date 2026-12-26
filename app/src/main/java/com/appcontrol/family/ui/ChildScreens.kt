@@ -141,8 +141,8 @@ fun ChildSetupScreen(store: ChildStore, onClose: () -> Unit, onChangePin: () -> 
             },
             Step(
                 "App and screen guard",
-                "Closes blocked apps and YouTube channels. It uses Android's accessibility service to see which app is open. It reads the screen only in YouTube and system settings, and saves none of it. Choose AppControl in the list.",
-                Icons.Filled.Block, info.screenGuardOn(),
+                "Closes blocked apps and YouTube channels. It uses Android's accessibility service to see which app is open. It reads the screen only in YouTube and system settings, and saves none of it. Choose AppControl in the list. If it is already on, switch it off and on again.",
+                Icons.Filled.Block, info.screenGuardOn() && !Enforcer.isDead(Enforcer.screenGuard),
             ) { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), Intent(Settings.ACTION_SETTINGS)) },
             Step(
                 "YouTube channel watch",
