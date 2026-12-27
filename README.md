@@ -26,3 +26,25 @@ The first command replaces other enabled accessibility services. Turn debugging 
 
 ## Build
 `./gradlew :app:assembleDebug` (JDK 17+, Android SDK 36). For your own release key, add an untracked `keystore.properties`; see `app/build.gradle.kts`.
+
+## Making it hard to remove, and keeping it quiet
+
+All of these are on the child device, under **Parent settings** (PIN-protected):
+
+- **Lock the app on** (setup step): makes AppControl a *device admin*, so Android won't let it be uninstalled. To remove it later, open Parent settings, enter your PIN and tap **Unlock so this app can be removed**. The screen that would turn the admin off is also PIN-gated.
+- **Hide the app icon**: takes AppControl out of the app list. To open it again: dial `*#*#227862#*#*` in the phone app, or go to Settings → Apps → AppControl → Open. (On a TV there is no dialer, so leave the icon shown there.)
+- **Remove the VPN key icon**: filters sites through the router instead of this device, so the key at the top goes away. This needs family DNS set on your router (Home Wi-Fi tab). Site blocking then works on your home Wi-Fi only; app and YouTube-channel blocking keep working everywhere.
+
+### What Android does not let any app hide
+- **The VPN key icon** cannot be removed while the on-device filter (VPN) is running — the OS forces it. The only way to lose it is the router option above.
+- **The foreground-service entry** must exist while protection runs. It is set to the quietest level (no status-bar icon, sits at the bottom of the notification shade); it cannot be removed entirely.
+- **An entry in Settings → Accessibility and Settings → Apps** always remains. The app blocks the pages that would turn its protection off, but it cannot erase itself from Settings.
+
+### Strongest lock (optional, needs a computer)
+Making AppControl the **device owner** gives a much harder uninstall lock. It only works on a device with no accounts added yet (or just factory-reset), set from a computer with adb:
+
+    adb shell dpm set-device-owner com.appcontrol.family/.child.AdminReceiver
+
+To undo it later you factory-reset the device, so use this only on a dedicated kid's tablet or TV.
+
+Please use AppControl only on devices you own, for your own children.

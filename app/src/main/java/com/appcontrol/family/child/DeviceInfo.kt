@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.app.UiModeManager
+import android.app.admin.DevicePolicyManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.ComponentName
@@ -40,6 +41,11 @@ class DeviceInfo(private val context: Context) {
 
     fun vpnAllowed(): Boolean = VpnService.prepare(context) == null
 
+    val adminComponent: ComponentName get() = ComponentName(context, AdminReceiver::class.java)
+
+    fun adminActive(): Boolean =
+        (context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).isAdminActive(adminComponent)
+
     fun screenGuardOn(): Boolean {
         val on = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         val mine = ComponentName(context, ScreenGuardService::class.java)
@@ -70,13 +76,15 @@ class DeviceInfo(private val context: Context) {
     fun notificationsAllowed(): Boolean = Build.VERSION.SDK_INT < 33 ||
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    fun problems(filterRunning: Boolean): List<Protection> = buildList {
-        if (!filterRunning) add(Protection.WEB_FILTER)
+    fun problems(filterRunning: Boolean, filterWanted: Boolean, uninstallLockWanted: Boolean): List<Protection> = buildList {
+        // When the parent chose to filter on the router instead, a missing on-device VPN is not a fault.
+        if (filterWanted && !filterRunning) add(Protection.WEB_FILTER)
         // Android sometimes lists a service as enabled although it stopped running it, so check both.
         if (!screenGuardOn() || Enforcer.isDead(Enforcer.screenGuard)) add(Protection.SCREEN_GUARD)
         if (!videoWatchOn() || Enforcer.isDead(VideoWatchService.instance)) add(Protection.VIDEO_WATCH)
         if (!usageAccessOn()) add(Protection.USAGE_ACCESS)
         if (privateDnsHost() != null) add(Protection.PRIVATE_DNS)
+        if (uninstallLockWanted && !adminActive()) add(Protection.UNINSTALL_LOCK)
     }
 
     /** The host name typed into Android's Private DNS setting, which would bypass the filter. */

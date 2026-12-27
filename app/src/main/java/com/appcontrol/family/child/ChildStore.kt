@@ -29,6 +29,21 @@ class ChildStore private constructor(context: Context) {
         get() = prefs.getBoolean("setupDone", false)
         set(v) { prefs.edit().putBoolean("setupDone", v).apply() }
 
+    /** False routes site filtering through the router instead of a local VPN, so no VPN key shows. */
+    var filterOnDevice: Boolean
+        get() = prefs.getBoolean("filterOnDevice", true)
+        set(v) { prefs.edit().putBoolean("filterOnDevice", v).apply() }
+
+    /** Hides the launcher icon on this device. */
+    var hideIcon: Boolean
+        get() = prefs.getBoolean("hideIcon", false)
+        set(v) { prefs.edit().putBoolean("hideIcon", v).apply() }
+
+    /** Turned on once the device admin is active, so the parent is alerted if it is later switched off. */
+    var uninstallLock: Boolean
+        get() = prefs.getBoolean("uninstallLock", false)
+        set(v) { prefs.edit().putBoolean("uninstallLock", v).apply() }
+
     val pairingCode: String
         @Synchronized get() = prefs.getString("code", null)?.let { SecretBox.open(it) }?.let { String(it) } ?: newPairingCode()
 

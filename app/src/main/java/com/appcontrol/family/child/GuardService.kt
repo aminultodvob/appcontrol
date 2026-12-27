@@ -76,6 +76,7 @@ class GuardService : VpnService() {
         store = ChildStore.get(this)
         info = DeviceInfo(this)
         log = ActivityLog.get(this)
+        AppIcon.setHidden(this, store.hideIcon)
         filter = DnsFilter(
             rules = { store.rules.value },
             localServers = { DeviceInfo.dnsServers(this) },
@@ -136,7 +137,9 @@ class GuardService : VpnService() {
         Enforcer.lock = Schedule.lockReason(rules, LocalDateTime.now(), Enforcer.screenMinutes)
         val cutOff = Enforcer.lock != LockReason.NONE
         val current = tunnel
-        if (!info.vpnAllowed()) {
+        if (!info.vpnAllowed() || !store.filterOnDevice) {
+            // Router-filtering mode: no local VPN (and so no VPN key icon). Apps and channels are still
+            // enforced by the screen guard, which also locks apps during a pause when there is no VPN.
             closeTunnel()
         } else if (current == null || current.cutOff != cutOff || current.siteRules != rules.siteRules() || !current.alive) {
             // Android caches lookups per network, so a new interface makes changed site rules count at once.
@@ -170,9 +173,11 @@ class GuardService : VpnService() {
         (before - now).forEach { log.record(EventType.ALERT, "${it.label} is working again", mergeMs = 0) }
     }
 
-    private fun problems(): List<Protection> = info.problems(Enforcer.filterRunning).let {
-        if (Enforcer.familyDnsWorks || !store.rules.value.adultFilter) it else it + Protection.FAMILY_DNS
-    }
+    private fun problems(): List<Protection> =
+        info.problems(Enforcer.filterRunning, store.filterOnDevice, store.uninstallLock).let {
+            if (Enforcer.familyDnsWorks || !store.rules.value.adultFilter || !store.filterOnDevice) it
+            else it + Protection.FAMILY_DNS
+        }
 
     private fun logSite(host: String, reason: String?) {
         if (reason == null && SiteFilter.isNoise(host)) return
@@ -295,8 +300,9 @@ class GuardService : VpnService() {
     )
 
     private fun startInForeground() {
+        // MIN keeps the required foreground-service entry out of the status bar; it sits quietly in the shade.
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Protection status", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL, "Protection status", NotificationManager.IMPORTANCE_MIN),
         )
         val text = when (Enforcer.lock) {
             LockReason.NONE -> "Your parent can see sites, videos and apps used here."

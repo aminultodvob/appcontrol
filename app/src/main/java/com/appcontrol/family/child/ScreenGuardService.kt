@@ -78,7 +78,7 @@ class ScreenGuardService : AccessibilityService() {
             essential = info.essentialApps()
             essentialAt = now
         }
-        val reason = Enforcer.reasonToBlock(pkg, store.rules.value, essential)
+        val reason = Enforcer.reasonToBlock(pkg, store.rules.value, essential, pauseLocksApps = !store.filterOnDevice)
         if (reason == null) {
             if (pkg != "com.android.systemui") Enforcer.currentApp = info.label(pkg)
             return false
@@ -103,8 +103,9 @@ class ScreenGuardService : AccessibilityService() {
             val page = read(root)
             val label = getString(R.string.app_name)
             // A plain list of apps that merely includes this one is fine; its own page or a dialog about it is not.
+            val danger = page.texts.any { t -> val lc = t.lowercase(); DANGER_WORDS.any { it in lc } }
             val aboutUs = page.texts.any { it == label || (it.length < 200 && "$label?" in it) } &&
-                (pkg != SETTINGS || page.ids.any { it in PROTECTED_IDS })
+                (pkg != SETTINGS || page.ids.any { it in PROTECTED_IDS } || danger)
             if (aboutUs) {
                 ActivityLog.get(this).record(EventType.ALERT, "Tried to change AppControl's settings", "Stopped", true)
                 block(pkg, "Ask your parent to change this", label)
@@ -150,5 +151,8 @@ class ScreenGuardService : AccessibilityService() {
             "entity_header_title", "entity_header", "force_stop_button", "uninstall_button", "switch_bar",
             "main_switch_bar", "switch_widget_bar", "button1", "button3", "alertTitle", "permission_enable_allow_button",
         )
+
+        // On a settings page that names this app, these words mark a removal or admin-deactivation screen.
+        val DANGER_WORDS = setOf("deactivate", "uninstall", "device admin", "force stop", "turn off app")
     }
 }

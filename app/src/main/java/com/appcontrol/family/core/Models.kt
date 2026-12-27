@@ -87,6 +87,7 @@ enum class Protection(val label: String, val lossMessage: String) {
     USAGE_ACCESS("Screen time", "Screen time access is off, so the daily limit does not work"),
     FAMILY_DNS("Adult site lookup", "This network interferes with the family DNS service, so only the built-in adult site list is working"),
     PRIVATE_DNS("Private DNS", "Private DNS is set on this device and lets it get around the web filter"),
+    UNINSTALL_LOCK("Removal lock", "The removal lock is off, so the app can be uninstalled from the device"),
 }
 
 @Serializable

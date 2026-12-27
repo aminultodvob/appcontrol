@@ -2,6 +2,8 @@ package com.appcontrol.family.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.admin.DevicePolicyManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
@@ -22,11 +24,14 @@ import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.HourglassBottom
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -54,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.appcontrol.family.child.AppIcon
 import com.appcontrol.family.child.ChildStore
 import com.appcontrol.family.child.DeviceInfo
 import com.appcontrol.family.child.Enforcer
@@ -157,8 +163,23 @@ fun ChildSetupScreen(store: ChildStore, onClose: () -> Unit, onChangePin: () -> 
                 "Keep running", "Stops the battery saver from switching protection off.",
                 Icons.Filled.BatteryFull, info.batteryUnrestricted(), optional = info.isTv,
             ) { open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg), Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
+            Step(
+                "Lock the app on",
+                "Stops your child uninstalling AppControl. To remove it later, use \"Unlock so this app can be removed\" below, which needs your PIN.",
+                Icons.Filled.Lock, info.adminActive(), optional = true,
+            ) {
+                open(
+                    Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                        .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, info.adminComponent)
+                        .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "So your child can't remove AppControl without your PIN."),
+                )
+            },
         )
     }
+    // Keep the "wanted" flag true once the lock has ever been turned on, so the parent is alerted if it goes off.
+    LaunchedEffect(check) { if (info.adminActive()) store.uninstallLock = true }
+    var hideIcon by remember { mutableStateOf(store.hideIcon) }
+    var routerMode by remember { mutableStateOf(!store.filterOnDevice) }
     val left = steps.count { !it.done && !it.optional }
 
     Page("Set up this device", onClose) { padding ->
@@ -188,12 +209,33 @@ fun ChildSetupScreen(store: ChildStore, onClose: () -> Unit, onChangePin: () -> 
                 SectionTitle("2. Connect your phone")
                 Pairing(store, onNewCode = { askNewCode = true })
 
-                SectionTitle("3. Finish")
+                SectionTitle("3. Keep it out of sight")
+                Panel {
+                    SwitchLine(
+                        "Hide the app icon", "Takes AppControl off this device's app list. To open it again, dial *#*#227862#*#* in the phone app, or reach it from Settings \u2192 Apps.",
+                        hideIcon, Icons.Filled.VisibilityOff,
+                    ) { on -> hideIcon = on; store.hideIcon = on; AppIcon.setHidden(context, on) }
+                    SwitchLine(
+                        "Remove the VPN key icon", "Filters sites through your router instead of this device, so no key shows at the top. Needs family DNS set in Home Wi-Fi, and site blocking then works on your home Wi-Fi only.",
+                        routerMode, Icons.Filled.VpnKey,
+                    ) { on -> routerMode = on; store.filterOnDevice = !on; GuardService.start(context) }
+                }
+
+                SectionTitle("4. Finish")
                 Hint("Once finished, your child needs your PIN to change anything here. AppControl's own settings pages are protected too.")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button({ store.setupDone = true; Enforcer.allowSettings(0); GuardService.start(context); onClose() }) { Text("Finish and lock") }
                     OutlinedButton(onChangePin) { Text("Change PIN") }
                 }
+                if (info.adminActive()) OutlinedButton({
+                    runCatching {
+                        (context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager)
+                            .removeActiveAdmin(info.adminComponent)
+                    }
+                    store.uninstallLock = false
+                    if (store.hideIcon) { store.hideIcon = false; hideIcon = false; AppIcon.setHidden(context, false) }
+                    check++
+                }, Modifier.padding(top = 4.dp)) { Text("Unlock so this app can be removed") }
             }
         }
     }

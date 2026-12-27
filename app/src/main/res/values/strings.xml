@@ -3,4 +3,5 @@
     <string name="app_name">AppControl</string>
     <string name="share_label">Block this channel</string>
     <string name="screen_guard_description">Lets AppControl see which app is open so it can close the apps and YouTube channels a parent has blocked. It reads the screen only inside YouTube and system settings, and does not save or send what it reads there.</string>
+    <string name="admin_description">Stops AppControl being uninstalled. A parent lifts this from the app\'s setup screen with the PIN.</string>
 </resources>

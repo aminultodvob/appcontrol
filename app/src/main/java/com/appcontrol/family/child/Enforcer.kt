@@ -46,12 +46,16 @@ object Enforcer {
 
     val settingsAllowed: Boolean get() = SystemClock.elapsedRealtime() < settingsOpenUntil
 
-    /** The message to show instead of [pkg], or null if it may run. */
-    fun reasonToBlock(pkg: String, rules: Rules, essential: Set<String>): String? = when {
+    /**
+     * The message to show instead of [pkg], or null if it may run. When [pauseLocksApps] is set (there is
+     * no on-device VPN to cut the internet), a pause blocks non-essential apps instead.
+     */
+    fun reasonToBlock(pkg: String, rules: Rules, essential: Set<String>, pauseLocksApps: Boolean = false): String? = when {
         pkg in rules.blockedApps -> "This app is blocked"
         rules.blockYoutube && pkg in YOUTUBE_APPS -> "YouTube is blocked"
         lock == LockReason.BEDTIME && pkg !in essential -> "It's bedtime"
         lock == LockReason.DAILY_LIMIT && pkg !in essential -> "Screen time is used up for today"
+        pauseLocksApps && lock == LockReason.PAUSED && pkg !in essential -> "The internet is paused"
         else -> null
     }
 
