@@ -33,6 +33,7 @@ All of these are on the child device, under **Parent settings** (PIN-protected):
 
 - **Lock the app on** (setup step): makes AppControl a *device admin*, so Android won't let it be uninstalled. To remove it later, open Parent settings, enter your PIN and tap **Unlock so this app can be removed**. The screen that would turn the admin off is also PIN-gated.
 - **Hide the app icon**: takes AppControl out of the app list. To open it again: dial `*#*#227862#*#*` in the phone app, or go to Settings → Apps → AppControl → Open. (On a TV there is no dialer, so leave the icon shown there.)
+  - If the icon is still showing after you turn this on, **restart the device**. Some phones (vivo, Xiaomi, Oppo, Realme) cache the app drawer and only drop the icon after a reboot.
 - **Remove the VPN key icon**: filters sites through the router instead of this device, so the key at the top goes away. This needs family DNS set on your router (Home Wi-Fi tab). Site blocking then works on your home Wi-Fi only; app and YouTube-channel blocking keep working everywhere.
 
 ### What Android does not let any app hide
@@ -48,3 +49,15 @@ Making AppControl the **device owner** gives a much harder uninstall lock. It on
 To undo it later you factory-reset the device, so use this only on a dedicated kid's tablet or TV.
 
 Please use AppControl only on devices you own, for your own children.
+
+## If a child device keeps showing "Offline"
+
+The app now holds a Wi-Fi lock so it stays reachable when the screen is off, and the parent app no longer shows "Offline" for brief blips. But some phones — **vivo, Xiaomi/Redmi, Oppo, Realme, Samsung, Huawei** — aggressively stop background apps, which cuts the connection a few minutes after the screen goes off. On the **child device**, set these (names vary by brand):
+
+- **Battery**: Settings → Apps → AppControl → Battery → **Unrestricted** / **Don't optimize**. (The setup step "Keep running" does part of this.)
+- **Auto-start / Autostart**: turn it **on** for AppControl. On vivo: Settings → Apps → **Auto-start** (or i Manager → App manager → Auto-start). Without this the app can't restart itself.
+- **Background power / high background usage**: allow it. On vivo: Settings → Battery → **High background power consumption** → allow AppControl.
+- **Lock it in Recents**: open Recent apps, find AppControl's card, and lock it (pull the card down, or tap the padlock) so the system won't close it.
+- **Keep Wi-Fi on when the screen is off**: Settings → Wi-Fi → (advanced) → **Keep Wi-Fi on during sleep → Always**.
+
+dontkillmyapp.com lists the exact steps per brand. The parent phone only needs to be on the **same home Wi-Fi** to see the device and push changes; changes made while you are away are sent when you are both home again.

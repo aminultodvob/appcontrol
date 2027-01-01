@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -37,7 +38,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,13 +70,18 @@ fun Page(
     bottomBar: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) = Scaffold(
+    containerColor = MaterialTheme.colorScheme.background,
     topBar = {
-        TopAppBar(
+        CenterAlignedTopAppBar(
             title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = {
                 if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             },
             actions = actions,
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background,
+                titleContentColor = MaterialTheme.colorScheme.onBackground,
+            ),
         )
     },
     bottomBar = bottomBar,
@@ -94,7 +100,16 @@ fun Panel(modifier: Modifier = Modifier, color: Color = MaterialTheme.colorSchem
     Card(
         modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = color),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
     ) { Column(Modifier.padding(vertical = 8.dp), content = content) }
+
+/** A small filled circle that shows at a glance whether a device is connected. */
+@Composable
+fun StatusDot(online: Boolean, modifier: Modifier = Modifier) = Box(
+    modifier.size(10.dp).clip(CircleShape).background(
+        if (online) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+    ),
+)
 
 @Composable
 fun SectionTitle(text: String) = Text(

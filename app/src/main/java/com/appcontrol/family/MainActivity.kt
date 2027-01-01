@@ -156,6 +156,7 @@ private fun WelcomeScreen(onPick: (Role) -> Unit) = Page("AppControl") { padding
 private fun Choice(title: String, detail: String, icon: ImageVector, onClick: () -> Unit) = Card(
     onClick, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
 ) {
     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Badge(icon, MaterialTheme.colorScheme.primary, 44.dp)

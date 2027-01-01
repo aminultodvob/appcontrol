@@ -8,9 +8,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.system.Os
@@ -67,6 +72,8 @@ class GuardService : VpnService() {
     private var tunnel: Tunnel? = null
     private var nsd: NsdManager.RegistrationListener? = null
     private var knownProblems: Set<Protection>? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var usage: List<AppUsage> = emptyList()
 
     override fun onCreate() {
@@ -77,6 +84,8 @@ class GuardService : VpnService() {
         info = DeviceInfo(this)
         log = ActivityLog.get(this)
         AppIcon.setHidden(this, store.hideIcon)
+        holdWifiAwake()
+        watchNetwork()
         filter = DnsFilter(
             rules = { store.rules.value },
             localServers = { DeviceInfo.dnsServers(this) },
@@ -114,8 +123,36 @@ class GuardService : VpnService() {
         scope.cancel()
         server.stop()
         nsd?.let { runCatching { (getSystemService(NSD_SERVICE) as NsdManager).unregisterService(it) } }
+        netCallback?.let { cb -> runCatching { (getSystemService(ConnectivityManager::class.java)).unregisterNetworkCallback(cb) } }
+        runCatching { wifiLock?.release() }
         closeTunnel()
         super.onDestroy()
+    }
+
+    /** Keeps the Wi-Fi radio responsive when the screen is off, so the parent can still reach this device. */
+    private fun holdWifiAwake() {
+        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
+        @Suppress("DEPRECATION")
+        val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        wifiLock = runCatching {
+            wm.createWifiLock(mode, "appcontrol:reachable").apply { setReferenceCounted(false); acquire() }
+        }.getOrNull()
+    }
+
+    /** When Wi-Fi comes back (or changes), re-announce and make sure the server is listening again. */
+    private fun watchNetwork() {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                scope.launch { runCatching { server.ensureAlive() }; announce(); runCatching { applyRules() } }
+            }
+        }
+        runCatching {
+            cm.registerNetworkCallback(
+                NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), cb,
+            )
+            netCallback = cb
+        }
     }
 
     private fun tick(round: Int) {
@@ -125,6 +162,10 @@ class GuardService : VpnService() {
         }
         // Wait for the first network before judging, then look again every half hour.
         if (round == 1 || round % 90 == 0) filter.familyServiceWorks()?.let { Enforcer.familyDnsWorks = it }
+        // Make sure the parent can always reach us: revive the server and keep the NSD record fresh.
+        runCatching { server.ensureAlive() }
+        if (server.port != 0 && Enforcer.serverPort != server.port) { Enforcer.serverPort = server.port; announce() }
+        else if (round % 15 == 5) announce()
         applyRules()
         if (info.videoWatchOn()) VideoWatchService.reconnectIfNeeded(this)
         checkProblems()
@@ -277,7 +318,11 @@ class GuardService : VpnService() {
 
     // --- Being found by the parent, and staying alive ---
 
+    @Synchronized
     private fun announce() {
+        if (server.port == 0) return
+        // Drop any earlier record first, so a changed port or a dropped registration is replaced cleanly.
+        nsd?.let { runCatching { (getSystemService(NSD_SERVICE) as NsdManager).unregisterService(it) }; nsd = null }
         val service = NsdServiceInfo().apply {
             serviceName = "AppControl-${store.deviceId}"
             serviceType = SERVICE_TYPE

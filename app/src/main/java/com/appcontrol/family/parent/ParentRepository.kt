@@ -154,7 +154,11 @@ class ParentRepository private constructor(private val context: Context) {
                 }
                 fresh
             } catch (e: Exception) {
-                changeChild(id) { it.copy(reachable = false) }
+                // A single missed poll is common on Wi-Fi (the device dozes for a moment); only show it as
+                // offline once it has been unreachable for a while, so the status does not flicker.
+                changeChild(id) {
+                    it.copy(reachable = it.lastSeen > 0 && System.currentTimeMillis() - it.lastSeen < OFFLINE_GRACE_MS)
+                }
                 throw e
             }
         }
@@ -210,6 +214,7 @@ class ParentRepository private constructor(private val context: Context) {
     fun setAlerts(on: Boolean) = change { it.copy(alerts = on) }
 
     companion object {
+        private const val OFFLINE_GRACE_MS = 120_000L
         @Volatile private var instance: ParentRepository? = null
         fun get(context: Context): ParentRepository = instance ?: synchronized(this) {
             instance ?: ParentRepository(context.applicationContext).also { instance = it }

@@ -9,6 +9,7 @@ import kotlinx.serialization.Serializable
 import java.io.BufferedInputStream
 import java.io.InputStream
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.GeneralSecurityException
@@ -32,21 +33,37 @@ class RpcServer(
 ) {
     private val nonces = NonceBook()
     private var socket: ServerSocket? = null
+    private var acceptThread: Thread? = null
     private val pool = ThreadPoolExecutor(1, 4, 30, TimeUnit.SECONDS, ArrayBlockingQueue(16), ThreadPoolExecutor.DiscardPolicy())
 
     val port: Int get() = socket?.localPort ?: 0
 
-    fun start() {
-        val server = runCatching { ServerSocket(DEFAULT_PORT) }.getOrElse { ServerSocket(0) }
-        socket = server
-        Thread({
-            while (!server.isClosed) {
-                val client = runCatching { server.accept() }.getOrNull() ?: continue
-                pool.execute { client.use { runCatching { serve(it) } } }
-            }
-        }, "rpc-accept").apply { isDaemon = true }.start()
+    private fun bind(): ServerSocket {
+        val make = { p: Int -> ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(p), 50) } }
+        return runCatching { make(DEFAULT_PORT) }.getOrElse { make(0) }
     }
 
+    @Synchronized
+    fun start() {
+        runCatching { socket?.close() }
+        val server = bind()
+        socket = server
+        acceptThread = Thread({
+            while (!server.isClosed) {
+                val client = runCatching { server.accept() }.getOrNull()
+                if (client == null) { if (server.isClosed) break else { Thread.sleep(200); continue } }
+                pool.execute { client.use { runCatching { serve(it) } } }
+            }
+        }, "rpc-accept").apply { isDaemon = true; start() }
+    }
+
+    /** Rebinds if the socket was closed or the accept thread died, e.g. after the radio slept. */
+    @Synchronized
+    fun ensureAlive() {
+        if (socket?.isClosed != false || acceptThread?.isAlive != true) start()
+    }
+
+    @Synchronized
     fun stop() {
         runCatching { socket?.close() }
         pool.shutdownNow()

@@ -127,6 +127,7 @@ fun KidsTab(repo: ParentRepository, onOpen: (String) -> Unit, onAdd: () -> Unit)
 private fun ChildCard(child: Child, onOpen: () -> Unit, onPause: (Boolean) -> Unit) = Card(
     onOpen, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
 ) {
     Column(Modifier.padding(vertical = 8.dp)) {
         val icon = if (!child.reachable) Icons.Filled.CloudOff else if (child.status?.isTv == true) Icons.Filled.Tv else Icons.Filled.PhoneAndroid
