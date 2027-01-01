@@ -3,7 +3,6 @@ package com.appcontrol.family.ui
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.admin.DevicePolicyManager
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
@@ -227,11 +226,9 @@ fun ChildSetupScreen(store: ChildStore, onClose: () -> Unit, onChangePin: () -> 
                     Button({ store.setupDone = true; Enforcer.allowSettings(0); GuardService.start(context); onClose() }) { Text("Finish and lock") }
                     OutlinedButton(onChangePin) { Text("Change PIN") }
                 }
-                if (info.adminActive()) OutlinedButton({
-                    runCatching {
-                        (context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager)
-                            .removeActiveAdmin(info.adminComponent)
-                    }
+                if (info.isDeviceOwner()) Notice("Strong lock is on. This app can't be uninstalled until you unlock it below.", Icons.Filled.Lock, warning = false)
+                if (info.adminActive() || info.isDeviceOwner()) OutlinedButton({
+                    info.releaseStrongLock()
                     store.uninstallLock = false
                     if (store.hideIcon) { store.hideIcon = false; hideIcon = false; AppIcon.setHidden(context, false) }
                     check++

@@ -84,6 +84,7 @@ class GuardService : VpnService() {
         info = DeviceInfo(this)
         log = ActivityLog.get(this)
         AppIcon.setHidden(this, store.hideIcon)
+        info.enforceStrongLock()
         holdWifiAwake()
         watchNetwork()
         filter = DnsFilter(

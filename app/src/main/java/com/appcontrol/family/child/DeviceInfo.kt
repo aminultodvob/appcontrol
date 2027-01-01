@@ -43,8 +43,27 @@ class DeviceInfo(private val context: Context) {
 
     val adminComponent: ComponentName get() = ComponentName(context, AdminReceiver::class.java)
 
-    fun adminActive(): Boolean =
-        (context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).isAdminActive(adminComponent)
+    private val dpm: DevicePolicyManager
+        get() = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+
+    fun adminActive(): Boolean = runCatching { dpm.isAdminActive(adminComponent) }.getOrDefault(false)
+
+    /** True only if set up as Device Owner (via adb on a fresh device); this is the real uninstall lock. */
+    fun isDeviceOwner(): Boolean = runCatching { dpm.isDeviceOwnerApp(context.packageName) }.getOrDefault(false)
+
+    /** As Device Owner, block uninstall at the OS level so the child cannot remove the app at all. */
+    fun enforceStrongLock() {
+        if (!isDeviceOwner()) return
+        runCatching { dpm.setUninstallBlocked(adminComponent, context.packageName, true) }
+    }
+
+    /** Relinquishes the Device Owner lock so a parent can remove the app. */
+    fun releaseStrongLock() {
+        runCatching { if (isDeviceOwner()) dpm.setUninstallBlocked(adminComponent, context.packageName, false) }
+        @Suppress("DEPRECATION")
+        runCatching { if (isDeviceOwner()) dpm.clearDeviceOwnerApp(context.packageName) }
+        runCatching { if (adminActive()) dpm.removeActiveAdmin(adminComponent) }
+    }
 
     fun screenGuardOn(): Boolean {
         val on = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()

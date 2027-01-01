@@ -41,12 +41,37 @@ All of these are on the child device, under **Parent settings** (PIN-protected):
 - **The foreground-service entry** must exist while protection runs. It is set to the quietest level (no status-bar icon, sits at the bottom of the notification shade); it cannot be removed entirely.
 - **An entry in Settings → Accessibility and Settings → Apps** always remains. The app blocks the pages that would turn its protection off, but it cannot erase itself from Settings.
 
-### Strongest lock (optional, needs a computer)
-Making AppControl the **device owner** gives a much harder uninstall lock. It only works on a device with no accounts added yet (or just factory-reset), set from a computer with adb:
+### Truly uninstall-proof lock (Device Owner) — needs a computer, verified working
 
-    adb shell dpm set-device-owner com.appcontrol.family/.child.AdminReceiver
+The in-app "Lock the app on" stops a casual uninstall, but a determined child can still turn it off
+from Settings. The only lock Android cannot override is **Device Owner**. With it, the Uninstall
+button is greyed out and `adb`/Settings both refuse removal (tested: uninstall fails with
+`DELETE_FAILED_DEVICE_POLICY_MANAGER`).
 
-To undo it later you factory-reset the device, so use this only on a dedicated kid's tablet or TV.
+It can only be set on a device that has **no Google/Samsung account added yet**, so on a phone already
+in use you must first **factory-reset** it (or use a fresh/rarely-used device). Steps on the child device:
+
+1. Factory reset, and during setup **do not add any account** (skip Google sign-in). Finish to the home screen.
+2. Enable Developer options (tap Build number 7 times), then turn on **USB debugging**.
+3. Connect it to a computer that has `adb`, then:
+
+        adb install AppControl.apk
+        adb shell dpm set-device-owner com.appcontrol.family/.child.AdminReceiver
+
+4. Open AppControl on the device, choose **Child's device**, and finish setup. It can no longer be uninstalled.
+
+To remove it later: open **Parent settings** (your PIN) and tap **Unlock so this app can be removed** — that
+releases the lock. Only then can it be uninstalled. (Adding a Google account afterwards is fine.)
+
+### If you can't reset the child's phone
+Then no app — this one or any other sideloaded one — can be made fully uninstall-proof on it. Two things
+still work and a child cannot undo them from their phone:
+
+- **Router blocking + family DNS** (Home Wi-Fi tab): block that device and filter adult sites at the router.
+  This keeps working even if the app is uninstalled, as long as the device is on your home Wi-Fi.
+- **Google Family Link** (free, from Google): it is built into Android, ties to the child's Google account,
+  and is much harder to remove than any sideloaded app. It is the most robust option for a phone you can't
+  reset; you can use it for app limits and screen time, and AppControl + your router for channel and site blocking.
 
 Please use AppControl only on devices you own, for your own children.
 
